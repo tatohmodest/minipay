@@ -2,6 +2,8 @@
 # Stage 1 "build": has the full JDK + Maven, compiles and packages the jar. Thrown away afterwards.
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
+# Cap Maven's memory so the build fits on a small server that's also running other apps.
+ENV MAVEN_OPTS="-Xmx512m -XX:+UseSerialGC"
 # Copy only the build files first: Docker caches this layer, so dependencies are re-downloaded
 # only when pom.xml changes, not on every code change.
 COPY mvnw pom.xml ./

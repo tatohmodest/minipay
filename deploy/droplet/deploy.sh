@@ -14,8 +14,10 @@ if git -C ../.. rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   git -C ../.. pull --ff-only
 fi
 
-echo "==> Building images (first build takes several minutes)"
-docker compose build
+echo "==> Building images one at a time (first build takes several minutes)"
+# One after the other, not in parallel: two builds at once can run a small server out of memory.
+docker compose build backend
+docker compose build frontend
 
 echo "==> Starting / updating containers"
 docker compose up -d

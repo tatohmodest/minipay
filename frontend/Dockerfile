@@ -14,7 +14,9 @@ COPY . .
 # so this is only used by docker-compose / local runs).
 ARG BACKEND_URL=http://backend:8080
 ARG NEXT_PUBLIC_SANDBOX=true
-ENV BACKEND_URL=$BACKEND_URL NEXT_PUBLIC_SANDBOX=$NEXT_PUBLIC_SANDBOX NEXT_TELEMETRY_DISABLED=1
+# Cap Node's heap during the build (small server with other apps running).
+ENV BACKEND_URL=$BACKEND_URL NEXT_PUBLIC_SANDBOX=$NEXT_PUBLIC_SANDBOX NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS=--max-old-space-size=1024
 RUN npm run build
 
 # Stage 3: tiny runtime with just Node and the standalone server.
