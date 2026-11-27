@@ -4,6 +4,7 @@ import { PhoneMock } from "./components/landing/PhoneMock";
 import { FeatureTabs } from "./components/landing/FeatureTabs";
 import { FadeIn, FloatCard, HeroPhone, HeroTitle, Marquee } from "./components/landing/HeroMotion";
 import { Reveal } from "./components/motion";
+import { DownloadAppButton } from "./components/DownloadApp";
 import {
   IconArrowRight, IconBag, IconBank, IconChat, IconHeart, IconHouse, IconLedger, IconLock, IconPlus, IconReceive, IconSend,
   IconShield, IconSparkle, IconUsers,
@@ -22,6 +23,7 @@ export default function Landing() {
               <a href="#security">Security</a>
             </div>
             <div className="lp-cta">
+              <DownloadAppButton className="btn glass lp-download" />
               <Link href="/login" className="btn ghost">Sign in</Link>
               <Link href="/signup" className="btn lime">Open an account</Link>
             </div>
@@ -33,8 +35,9 @@ export default function Landing() {
               <p>Send to anyone by phone number, request what you&apos;re owed, top up from mobile money and cash out
                 in seconds. All from one simple wallet.</p>
             </FadeIn>
-            <FadeIn delay={0.7}>
+            <FadeIn delay={0.7} className="hero-actions">
               <Link href="/signup" className="btn lime hero-cta">Open a free account <IconArrowRight size={18} /></Link>
+              <DownloadAppButton className="btn glass" />
             </FadeIn>
             <FadeIn delay={0.85}>
               <small>Free to open · Takes about a minute · 2% on top-ups and cash-outs, free transfers</small>

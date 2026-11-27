@@ -350,6 +350,14 @@ a { color: inherit; }
 .install b { display: block; font-size: 14px; } .install small { color: #b9beb3; font-size: 12px; }
 .install-ic { width: 34px; height: 34px; border-radius: 11px; background: var(--lime); color: var(--ink); display: grid; place-items: center; flex: none; }
 .install .icon-btn { color: #b9beb3; width: 34px; height: 34px; }
+.install-steps { border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; margin-top: 10px; background: var(--surface-2); }
+.install-steps summary { cursor: pointer; font-weight: 700; font-size: 14.5px; }
+.install-steps ol { margin: 10px 0 2px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.lp-cta .btn.lime svg, .hero-actions .btn svg { flex: none; }
+.hero-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.hero-actions .btn { width: auto; }
+.btn.glass { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.18); }
+.btn.glass:hover { background: rgba(255,255,255,.16); }
 
 /* ============================================================
    Admin dashboard
@@ -560,6 +568,8 @@ a { color: inherit; }
 }
 @media (max-width: 640px) {
   .lp-cta .btn.ghost { display: none; }
+  .lp-download span { display: none; }
+  .lp-download { padding: 10px 12px; }
   .lp-hero-copy { padding-top: 34px; }
   .lp-stage { height: 440px; }
   .float { display: none; }

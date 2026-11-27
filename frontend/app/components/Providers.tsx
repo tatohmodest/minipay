@@ -2,6 +2,8 @@
 
 import { MotionConfig } from "motion/react";
 import { PwaRegister } from "./PwaRegister";
+// Imported here so its "app is installable" listener is attached as early as possible.
+import "@/lib/install";
 
 /**
  * App-wide client setup. reducedMotion="user": people who turned on "Reduce motion" in their phone's

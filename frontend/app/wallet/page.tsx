@@ -16,6 +16,7 @@ import { Sheet } from "../components/ui";
 import { IconBank, IconBell, IconChevron, IconLogout, IconPlus, IconReceive, IconSend } from "../components/Icons";
 import { useHiddenBalance, useWallet } from "./useWallet";
 import { InstallButton } from "../components/InstallButton";
+import { DownloadAppButton } from "../components/DownloadApp";
 import { Stagger, StaggerItem, spring } from "../components/motion";
 
 type Open =
@@ -98,6 +99,7 @@ export default function WalletHome() {
                 )}
               </AnimatePresence>
             </motion.button>
+            <DownloadAppButton className="icon-btn" label="Download app" compact />
             <motion.button className="icon-btn" whileTap={{ scale: 0.88 }} onClick={logout} aria-label="Sign out" title="Sign out">
               <IconLogout size={19} />
             </motion.button>
