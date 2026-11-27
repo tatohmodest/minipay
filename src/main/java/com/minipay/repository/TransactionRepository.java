@@ -16,6 +16,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     Optional<Transaction> findByIdempotencyKey(String idempotencyKey);
 
+    /** A transfer with the same sender, receiver and amount since `after` (double-tap protection). */
+    boolean existsByTypeAndDebitAccountIdAndCreditAccountIdAndAmountAndCreatedAtAfter(
+            com.minipay.domain.TransactionType type, UUID debitAccountId, UUID creditAccountId,
+            java.math.BigDecimal amount, Instant after);
+
     List<Transaction> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
     List<Transaction> findByTypeOrderByCreatedAtDesc(TransactionType type, Pageable pageable);

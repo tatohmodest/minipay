@@ -29,7 +29,7 @@ export type Recipient = { userId: string; fullName: string; maskedPhone: string;
 
 export type Activity = {
   transactionId: string;
-  kind: "DEPOSIT" | "WITHDRAWAL" | "SENT" | "RECEIVED" | "FEE";
+  kind: "DEPOSIT" | "WITHDRAWAL" | "SENT" | "RECEIVED" | "FEE" | "REFUND";
   direction: "IN" | "OUT";
   amount: number;
   currency: string;
@@ -65,7 +65,27 @@ export type Stats = {
 };
 
 export type Limits = Record<string, { withdrawalMin: number | null; withdrawalMax: number | null }>;
-export type Fees = { collectionPercent: number; payoutPercent: number; transferPercent: number; limits: Limits };
+export type Fees = {
+  collectionPercent: number; payoutPercent: number; transferPercent: number; limits: Limits;
+  /** true = deposits and withdrawals are real MTN / Orange money through PayUnit. */
+  mobileMoney?: boolean;
+};
+
+/** A real mobile-money deposit or payout. PENDING while the phone prompt / transfer is in progress. */
+export type MomoPayment = {
+  id: string;
+  kind: "COLLECTION" | "PAYOUT";
+  status: "PENDING" | "SUCCESS" | "FAILED";
+  amount: number;
+  fee: number;
+  currency: string;
+  channel: "MTN_MOMO" | "ORANGE_MONEY";
+  phone: string;
+  name: string | null;
+  message: string | null;
+  createdAt: string;
+  newBalance: number;
+};
 export type SignupResult = { status: "VERIFY_EMAIL"; maskedEmail: string };
 
 export type AdminOverview = {
@@ -161,6 +181,11 @@ export const api = {
     call<Receipt>("POST", "/api/wallet/deposits", { amount, channel, account }, key),
   withdraw: (key: string, amount: string, channel: Channel, account: string, pin: string) =>
     call<Receipt>("POST", "/api/wallet/withdrawals", { amount, channel, account, pin }, key),
+  momoDeposit: (key: string, amount: string, channel: Channel, phone: string) =>
+    call<MomoPayment>("POST", "/api/wallet/momo/deposits", { amount, channel, phone }, key),
+  momoPayout: (key: string, amount: string, channel: Channel, phone: string, name: string, note: string, pin: string) =>
+    call<MomoPayment>("POST", "/api/wallet/momo/payouts", { amount, channel, phone, name, note, pin }, key),
+  momoStatus: (id: string) => call<MomoPayment>("GET", `/api/wallet/momo/${id}`),
   send: (key: string, recipient: string, amount: string, note: string, pin: string) =>
     call<Receipt>("POST", "/api/wallet/transfers", { recipient, amount, note, pin }, key),
 
@@ -212,8 +237,9 @@ export function newKey(): string {
 }
 
 export function money(amount: number, currency: string): string {
-  // Intl knows each currency's decimals: XAF shows none, USD and EUR show two.
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
+  // MiniPay uses whole amounts only, in every currency: "FCFA 10,000", never "10,000.50".
+  return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 0 })
+    .format(amount);
 }
 
 export function errorMessage(e: unknown): string {
@@ -225,21 +251,16 @@ export function errorMessage(e: unknown): string {
  * The server is the source of truth; this is only so the user sees the cost before confirming.
  */
 export function feeFor(amount: number, percent: number, currency: string): number {
-  const digits = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  const f = Math.pow(10, digits);
-  return Math.round(((amount * percent) / 100) * f + 1e-9) / f;
+  void currency;
+  // Whole units, half-up, exactly like the server: 2% of 1,234 = 24.68 -> 25.
+  return Math.round((amount * percent) / 100 + 1e-9);
 }
 
 /** Checks an amount string before sending: positive, and no more decimals than the currency allows. */
 export function amountError(value: string, currency: string, max?: number): string | null {
   if (!value) return "Enter an amount";
-  if (!/^\d+(\.\d+)?$/.test(value)) return "Enter a valid amount";
-  const decimals = new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
-    .maximumFractionDigits ?? 2;
-  const [, frac = ""] = value.split(".");
-  if (frac.replace(/0+$/, "").length > decimals) {
-    return decimals === 0 ? `${currency} has no decimals` : `Use at most ${decimals} decimals`;
-  }
+  void currency;
+  if (!/^\d+$/.test(value)) return "Use whole numbers only, without decimals";
   const n = Number(value);
   if (n <= 0) return "Amount must be more than zero";
   if (max !== undefined && n > max) return "That's more than your balance";
@@ -282,4 +303,17 @@ export function relativeTime(iso: string): string {
   }
   return d.toLocaleDateString([], { day: "numeric", month: "short" }) +
     " · " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Cameroon mobile number -> its network (from the prefix), or null if unknown. */
+export function networkOf(phone: string): "MTN_MOMO" | "ORANGE_MONEY" | null {
+  let d = phone.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  while (d.startsWith("237") && d.length > 9) d = d.slice(3);
+  if (d.startsWith("0") && d.length === 10) d = d.slice(1);
+  if (!/^6\d{8}$/.test(d)) return null;
+  const p2 = d.slice(0, 2), p3 = Number(d.slice(0, 3));
+  if (p2 === "67" || p2 === "68" || (p3 >= 650 && p3 <= 654)) return "MTN_MOMO";
+  if (p2 === "69" || (p3 >= 655 && p3 <= 659)) return "ORANGE_MONEY";
+  return null;
 }

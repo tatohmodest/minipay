@@ -49,7 +49,7 @@ class PostgresMigrationTest {
     void allMigrationsApplyAndTheAppStartsOnPostgres() {
         Integer applied = jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where success = true", Integer.class);
-        assertThat(applied).isEqualTo(5);
+        assertThat(applied).isEqualTo(6);
         String db = jdbc.queryForObject("select version()", String.class);
         assertThat(db).startsWith("PostgreSQL");
         // Startup seeding worked on Postgres: settlement + revenue accounts and the admin exist

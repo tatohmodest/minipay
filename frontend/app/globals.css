@@ -82,8 +82,9 @@ a { color: inherit; }
 .input.big { font-size: 30px; font-weight: 800; text-align: center; letter-spacing: -0.02em; padding: 16px; }
 .input.pin { font-size: 26px; text-align: center; letter-spacing: .6em; padding-left: calc(16px + .6em); }
 .hint { font-size: 12.5px; color: var(--muted); }
-.otp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.otp-box { text-align: center; font-size: 24px; font-weight: 800; padding: 14px 0; }
+/* minmax(0,1fr): without it each box keeps the input's default width and the 6th box is cut off on phones. */
+.otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(4px, 1.6vw, 8px); }
+.otp-box { text-align: center; font-size: clamp(18px, 5.4vw, 24px); font-weight: 800; padding: 14px 0; min-width: 0; width: 100%; }
 .error { background: var(--danger-soft); color: var(--danger); border-radius: 14px; padding: 11px 14px; font-size: 13.5px; font-weight: 600; }
 .notice { background: var(--lime-soft); color: #3d5a07; border-radius: 14px; padding: 11px 14px; font-size: 12.5px; font-weight: 500; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -580,3 +581,17 @@ a { color: inherit; }
   .lp-visual .float { display: flex; width: 200px; }
   .lp-final-box { padding: 36px 24px; }
 }
+
+/* Real mobile money: waiting for the phone approval / payout */
+.momo-wait { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 14px 4px 6px; }
+.momo-wait b.num { font-size: 28px; letter-spacing: -0.02em; }
+.momo-wait p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.momo-wait p b { color: var(--text); }
+.momo-ring { width: 64px; height: 64px; border-radius: 50%; border: 5px solid var(--lime-soft); border-top-color: var(--lime);
+  display: grid; place-items: center; margin-bottom: 6px; }
+.momo-wait.failed .momo-ring { border-color: var(--danger-soft); background: var(--danger-soft); }
+.momo-wait.failed .momo-ring span { color: var(--danger); font-weight: 900; font-size: 26px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2, #eef0f3); }
+.seg button { border: 0; background: transparent; padding: 10px 8px; border-radius: 10px; font-weight: 700; font-size: 13.5px;
+  color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }

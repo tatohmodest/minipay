@@ -10,6 +10,7 @@ const KIND_LABEL: Record<Activity["kind"], string> = {
   SENT: "Sent",
   RECEIVED: "Received",
   FEE: "Fee",
+  REFUND: "Refund",
 };
 
 export function ActivityList({ items, hidden, emptyText }: { items: Activity[]; hidden: boolean; emptyText?: string }) {
@@ -23,7 +24,7 @@ export function ActivityList({ items, hidden, emptyText }: { items: Activity[]; 
       <AnimatePresence initial={true}>
       {items.map((a, i) => {
         const transfer = a.kind === "SENT" || a.kind === "RECEIVED";
-        const icon = a.kind === "FEE" ? <IconPercent size={18} /> : a.kind === "DEPOSIT" ? <IconPlus size={18} /> : a.kind === "WITHDRAWAL" ? <IconBank size={18} />
+        const icon = a.kind === "FEE" ? <IconPercent size={18} /> : a.kind === "DEPOSIT" || a.kind === "REFUND" ? <IconPlus size={18} /> : a.kind === "WITHDRAWAL" ? <IconBank size={18} />
           : a.kind === "SENT" ? <IconSend size={18} /> : <IconReceive size={18} />;
         const name = a.counterparty ?? "";
         return (

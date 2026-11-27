@@ -42,6 +42,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**", "/api/fees").permitAll()
+                        // PayUnit's callback: no session. It only triggers a status check (see MomoController).
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/payunit/notify").permitAll()
                         // Kubernetes probes call these without a session.
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
@@ -70,7 +72,8 @@ public class SecurityConfig {
             // Never validate a (possibly expired) cookie on the auth endpoints themselves,
             // otherwise a stale cookie would block the user from logging in again.
             String uri = request.getRequestURI();
-            if (uri.startsWith("/api/auth/") || uri.equals("/api/fees") || uri.startsWith("/actuator/")) {
+            if (uri.startsWith("/api/auth/") || uri.equals("/api/fees") || uri.startsWith("/actuator/")
+                    || uri.equals("/api/payunit/notify")) {
                 return null;
             }
             Cookie[] cookies = request.getCookies();

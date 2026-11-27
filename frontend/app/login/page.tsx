@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ApiError, api, errorMessage, markUnlocked, type Me } from "@/lib/api";
+import { ApiError, api, clearUnlocked, errorMessage, markUnlocked, type Me } from "@/lib/api";
 import { AuthLayout } from "../components/AuthLayout";
 import { IconArrowRight } from "../components/Icons";
 import { OtpForm } from "../components/OtpForm";
@@ -55,8 +55,13 @@ export default function LoginPage() {
     }
   }
 
-  // Just proved who they are with the password (or email code): don't ask for the PIN straight away.
-  const go = (me: Me) => { markUnlocked(); router.replace(me.role === "ADMIN" ? "/admin" : "/wallet"); };
+  // Like a banking app: after the password, the wallet still asks for the 4-digit PIN (AppLock), so a
+  // stolen password alone can't open it. Admins have no wallet PIN screen.
+  const go = (me: Me) => {
+    clearUnlocked();
+    if (me.role === "ADMIN") markUnlocked();
+    router.replace(me.role === "ADMIN" ? "/admin" : "/wallet");
+  };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

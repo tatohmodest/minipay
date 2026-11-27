@@ -11,7 +11,8 @@ import java.util.Locale;
  * Money rules in one place.
  * - Never use double/float for money: 0.1 + 0.2 != 0.3 in binary floating point. BigDecimal is exact.
  * - Compare BigDecimal with compareTo(), not equals(): new BigDecimal("10.0").equals(new BigDecimal("10.00")) is false.
- * - Each currency has its own number of decimals: XAF has 0, USD and EUR have 2.
+ * - MiniPay only uses WHOLE amounts (no decimals, in every currency): 1500 XAF yes, 1500.5 no.
+ *   Fees are rounded to whole units too, so a wallet never holds a fraction.
  */
 public final class Money {
 
@@ -33,17 +34,20 @@ public final class Money {
         }
     }
 
+    /** Whole units only: no decimals in any currency. */
+    public static final int ALLOWED_DECIMALS = 0;
+
     /**
-     * Checks the amount is positive and has no more decimals than the currency allows,
-     * then returns it at the storage scale. 1500.5 XAF is rejected; 10.999 USD is rejected.
+     * Checks the amount is positive and a whole number, then returns it at the storage scale.
+     * 1500 is fine; 1500.5 and 10.99 are rejected.
      */
     public static BigDecimal validAmount(BigDecimal amount, String currency) {
         if (amount == null || amount.signum() <= 0) {
             throw new InvalidRequestException("amount must be greater than zero");
         }
-        int allowed = Currency.getInstance(currency).getDefaultFractionDigits();
-        if (amount.stripTrailingZeros().scale() > allowed) {
-            throw new InvalidRequestException(currency + " amounts allow at most " + allowed + " decimal places");
+        Currency.getInstance(currency);   // unknown currency -> error
+        if (amount.stripTrailingZeros().scale() > ALLOWED_DECIMALS) {
+            throw new InvalidRequestException("Amounts must be whole numbers, without decimals");
         }
         // Safe: we just checked no precision is lost, so UNNECESSARY would never throw here.
         return amount.setScale(STORAGE_SCALE, RoundingMode.UNNECESSARY);

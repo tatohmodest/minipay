@@ -9,6 +9,10 @@ import com.minipay.domain.TransactionType;
 import com.minipay.domain.User;
 import com.minipay.exception.InvalidRequestException;
 import com.minipay.exception.NotFoundException;
+import com.minipay.momo.CameroonPhone;
+import com.minipay.momo.MomoPayment;
+import com.minipay.momo.MomoService;
+import com.minipay.momo.PayUnitProperties;
 import com.minipay.repository.AccountRepository;
 import com.minipay.repository.LedgerEntryRepository;
 import com.minipay.repository.TransactionRepository;
@@ -53,11 +57,16 @@ public class WalletService {
     private final UserRepository users;
     private final LimitPolicy limits;
     private final BigDecimal maxAmount;
+    private final MomoService momo;
+    private final PayUnitProperties payunit;
 
     public WalletService(AccountService accountService, UserService userService, PaymentService payments,
                          LedgerEntryRepository entries, TransactionRepository transactions,
                          AccountRepository accounts, UserRepository users, LimitPolicy limits,
-                         @Value("${minipay.max-transaction-amount}") BigDecimal maxAmount) {
+                         @Value("${minipay.max-transaction-amount}") BigDecimal maxAmount,
+                         MomoService momo, PayUnitProperties payunit) {
+        this.momo = momo;
+        this.payunit = payunit;
         this.limits = limits;
         this.accountService = accountService;
         this.userService = userService;
@@ -97,6 +106,7 @@ public class WalletService {
     }
 
     public PaymentService.Result deposit(UUID userId, String clientKey, BigDecimal amount, Channel channel, String source) {
+        requireSimulated();
         requireChannel(channel);
         checkLimit(amount);
         userService.requireActive(userId, true);
@@ -109,6 +119,7 @@ public class WalletService {
 
     public PaymentService.Result withdraw(UUID userId, String clientKey, BigDecimal amount, Channel channel,
                                           String destination, String pin) {
+        requireSimulated();
         requireChannel(channel);
         checkLimit(amount);
         userService.requireActive(userId, true);
@@ -128,11 +139,101 @@ public class WalletService {
         }
         userService.requireActive(userId, true);
         userService.requireActive(recipient.getId(), false);
-        userService.verifyPin(userId, pin);
         Account from = wallet(userId);
         Account to = wallet(recipient.getId());
-        return payments.transfer(scopedKey(userId, clientKey), from.getId(), to.getId(), amount,
+        String key = scopedKey(userId, clientKey);
+        // Double-tap protection on top of the idempotency key: the same amount to the same person
+        // within 30 seconds, from a DIFFERENT request, is refused. (A retry with the same key is fine.)
+        if (transactions.findByIdempotencyKey(key).isEmpty() && amount != null
+                && transactions.existsByTypeAndDebitAccountIdAndCreditAccountIdAndAmountAndCreatedAtAfter(
+                TransactionType.TRANSFER, from.getId(), to.getId(), Money.validAmount(amount, from.getCurrency()),
+                Instant.now().minusSeconds(30))) {
+            throw new com.minipay.exception.ConflictException("You just sent this amount to " + recipient.getFullName()
+                    + ". To send it again, wait 30 seconds.");
+        }
+        userService.verifyPin(userId, pin);
+        return payments.transfer(key, from.getId(), to.getId(), amount,
                 from.getCurrency(), blankToNull(note));
+    }
+
+    /** True when deposits and withdrawals are real mobile money (PayUnit). */
+    public boolean liveMobileMoney() {
+        return payunit.configured();
+    }
+
+    /** Real top-up: PayUnit sends an "approve" prompt to the phone; the wallet is credited once it's paid. */
+    public MomoPayment momoDeposit(UUID userId, String clientKey, BigDecimal amount, Channel channel, String phone) {
+        requireLive();
+        checkLimit(amount);
+        userService.requireActive(userId, true);
+        Account wallet = wallet(userId);
+        requireXaf(wallet);
+        BigDecimal value = Money.validAmount(amount, wallet.getCurrency());
+        if (value.compareTo(BigDecimal.valueOf(100)) < 0) {
+            throw new InvalidRequestException("The minimum top-up is 100 FCFA");
+        }
+        String msisdn = mobileNumber(phone, channel);
+        return momo.startCollection(userId, wallet.getId(), scopedKey(userId, clientKey), value,
+                wallet.getCurrency(), channel, msisdn);
+    }
+
+    /**
+     * Real cash-out: to your own number (withdraw) or to anyone's MTN / Orange number (send).
+     * Same limits, fee and PIN as a withdrawal.
+     */
+    public MomoPayment momoPayout(UUID userId, String clientKey, BigDecimal amount, Channel channel, String phone,
+                                  String name, String note, String pin) {
+        requireLive();
+        checkLimit(amount);
+        userService.requireActive(userId, true);
+        Account wallet = wallet(userId);
+        requireXaf(wallet);
+        BigDecimal value = Money.validAmount(amount, wallet.getCurrency());
+        String msisdn = mobileNumber(phone, channel);
+        limits.checkWithdrawal(value, wallet.getCurrency());
+        userService.verifyPin(userId, pin);
+        User me = userService.get(userId);
+        boolean ownNumber = msisdn.equals(CameroonPhone.msisdn(me.getPhone()));
+        String receiver = ownNumber ? me.getFullName() : blankToNull(name);
+        String text = blankToNull(note);
+        String reference = (ownNumber ? "Withdrawal to " : "Sent to ") + channel.label() + " · " + maskPhone(msisdn)
+                + (text == null ? "" : " · " + text);
+        return momo.startPayout(userId, wallet.getId(), scopedKey(userId, clientKey), value, wallet.getCurrency(),
+                channel, msisdn, receiver, reference.length() > 140 ? reference.substring(0, 140) : reference);
+    }
+
+    private void requireLive() {
+        if (!payunit.configured()) {
+            throw new InvalidRequestException("Mobile money is not connected yet");
+        }
+    }
+
+    /** With real mobile money on, the simulated top-up / cash-out would create or destroy money: off. */
+    private void requireSimulated() {
+        if (payunit.configured()) {
+            throw new InvalidRequestException("Please update the app: top-ups and withdrawals now go through mobile money");
+        }
+    }
+
+    private static void requireXaf(Account wallet) {
+        if (!"XAF".equals(wallet.getCurrency())) {
+            throw new InvalidRequestException("Mobile money works with FCFA (XAF) wallets only");
+        }
+    }
+
+    private static String mobileNumber(String phone, Channel channel) {
+        if (channel != Channel.MTN_MOMO && channel != Channel.ORANGE_MONEY) {
+            throw new InvalidRequestException("Choose MTN Mobile Money or Orange Money");
+        }
+        String msisdn = CameroonPhone.msisdn(phone);
+        if (msisdn.isEmpty()) {
+            throw new InvalidRequestException("Enter a valid Cameroon mobile number, like 650 31 88 56");
+        }
+        Channel network = CameroonPhone.network(msisdn);
+        if (network != null && network != channel) {
+            throw new InvalidRequestException("That number is " + network.label() + ". Choose " + network.label() + ".");
+        }
+        return msisdn;
     }
 
     /** Lets the app show "You are sending to Bob M." before the user confirms with their PIN. */

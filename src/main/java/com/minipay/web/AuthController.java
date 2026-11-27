@@ -43,10 +43,12 @@ public class AuthController {
     private final FeePolicy fees;
     private final LimitPolicy limits;
     private final ResetService resets;
+    private final com.minipay.momo.PayUnitProperties payunit;
 
     public AuthController(UserService users, VerificationService verification, AccountService accounts,
                           TokenService tokens, SessionCookies cookies, FeePolicy fees, LimitPolicy limits,
-                          ResetService resets) {
+                          ResetService resets, com.minipay.momo.PayUnitProperties payunit) {
+        this.payunit = payunit;
         this.limits = limits;
         this.resets = resets;
         this.users = users;
@@ -114,7 +116,8 @@ public class AuthController {
     @GetMapping("/api/fees")
     public Map<String, Object> fees() {
         return Map.of("collectionPercent", fees.collectionPercent(), "payoutPercent", fees.payoutPercent(),
-                "transferPercent", BigDecimal.ZERO, "limits", limits.all());
+                "transferPercent", BigDecimal.ZERO, "limits", limits.all(),
+                "mobileMoney", payunit.configured());
     }
 
     private ResponseEntity<MeResponse> withSession(HttpStatus status, User user) {

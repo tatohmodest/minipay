@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, avatarTone, errorMessage, initials, money, type Me, type MoneyRequest } from "@/lib/api";
 import { ErrorBox, PinInput, Sheet, Success } from "./ui";
 
@@ -12,12 +12,16 @@ export function PayRequestSheet({ me, request, onClose, onDone }: {
 }) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [paid, setPaid] = useState<MoneyRequest | null>(null);
   const short = request.amount > me.wallet.balance;
 
   async function confirm(e: React.FormEvent) {
     e.preventDefault();
+    // A ref changes at once, unlike state: a 2nd or 3rd fast tap stops here before any request is sent.
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -27,6 +31,7 @@ export function PayRequestSheet({ me, request, onClose, onDone }: {
       setError(errorMessage(e));
       setPin("");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }

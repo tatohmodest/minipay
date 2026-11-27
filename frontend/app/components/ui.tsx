@@ -71,13 +71,13 @@ export function AmountInput({ value, onChange, currency, autoFocus }: {
       <span>Amount ({currency})</span>
       <input
         className="input big num"
-        inputMode="decimal"
+        inputMode="numeric"
         autoComplete="off"
         placeholder="0"
         autoFocus={autoFocus}
         value={value}
-        // Keep only digits and one dot; spaces and commas people type are dropped.
-        onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"))}
+        // Whole numbers only: digits are kept, everything else (dots, commas, spaces) is dropped.
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, ""))}
       />
     </label>
   );

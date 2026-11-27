@@ -12,11 +12,11 @@ class FeePolicyTest {
     private final FeePolicy fees = new FeePolicy(new BigDecimal("2"), new BigDecimal("2"));
 
     @Test
-    void twoPercentRoundedToTheCurrency() {
+    void twoPercentRoundedToWholeUnits() {
         assertThat(fees.collectionFee(new BigDecimal("10000"), "XAF")).isEqualByComparingTo("200");
         assertThat(fees.collectionFee(new BigDecimal("1234"), "XAF")).isEqualByComparingTo("25");   // 24.68 -> 25
         assertThat(fees.collectionFee(new BigDecimal("1225"), "XAF")).isEqualByComparingTo("25");   // 24.5 -> 25 (half up)
-        assertThat(fees.payoutFee(new BigDecimal("10.55"), "USD")).isEqualByComparingTo("0.21");   // 0.211 -> 0.21
+        assertThat(fees.payoutFee(new BigDecimal("1055"), "USD")).isEqualByComparingTo("21");     // 21.1 -> 21, never cents
         assertThat(fees.payoutFee(new BigDecimal("10"), "XAF")).isEqualByComparingTo("0");         // 0.2 -> 0: no fee
     }
 }

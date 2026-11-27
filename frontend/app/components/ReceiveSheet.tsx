@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { amountError, api, errorMessage, money, type Me, type MoneyRequest } from "@/lib/api";
 import { IconCheck, IconCopy } from "./Icons";
 import { AmountInput, ErrorBox, Sheet, Success } from "./ui";
@@ -13,6 +13,7 @@ export function ReceiveSheet({ me, onClose, onDone }: { me: Me; onClose: () => v
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<MoneyRequest | null>(null);
 
@@ -20,6 +21,9 @@ export function ReceiveSheet({ me, onClose, onDone }: { me: Me; onClose: () => v
     e.preventDefault();
     const err = (from.trim() ? null : "Who should pay you?") ?? amountError(amount, currency);
     if (err) return setError(err);
+    // A ref changes at once, unlike state: a 2nd or 3rd fast tap stops here before any request is sent.
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -28,6 +32,7 @@ export function ReceiveSheet({ me, onClose, onDone }: { me: Me; onClose: () => v
     } catch (e) {
       setError(errorMessage(e).includes("does not exist") ? "No MiniPay user with that phone or email." : errorMessage(e));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }

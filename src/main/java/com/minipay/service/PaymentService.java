@@ -95,6 +95,11 @@ public class PaymentService {
                         idempotencyKey, hash, reference));
     }
 
+    /** The transaction created with this idempotency key, if any. */
+    public Optional<Transaction> findByKey(String key) {
+        return transactions.findByIdempotencyKey(key);
+    }
+
     public Transaction get(UUID id) {
         return transactions.findById(id).orElseThrow(() -> new NotFoundException("Transaction", id));
     }

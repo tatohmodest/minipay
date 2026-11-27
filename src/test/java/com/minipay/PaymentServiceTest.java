@@ -42,11 +42,11 @@ class PaymentServiceTest {
         Account bob = accountService.open(null, "Bob", "USD");
 
         payments.deposit(key(), alice.getId(), new BigDecimal("100.00"), "top-up");
-        payments.transfer(key(), alice.getId(), bob.getId(), new BigDecimal("30.50"), "usd", "rent");
+        payments.transfer(key(), alice.getId(), bob.getId(), new BigDecimal("30"), "usd", "rent");
         payments.withdraw(key(), bob.getId(), new BigDecimal("10"), "cash out");
 
-        assertBalance(alice, "69.50");
-        assertBalance(bob, "20.50");
+        assertBalance(alice, "70");
+        assertBalance(bob, "20");
         assertLedgerBalanced();
     }
 
@@ -70,10 +70,10 @@ class PaymentServiceTest {
 
         assertThatThrownBy(() -> payments.transfer(key(), usd.getId(), eur.getId(), BigDecimal.TEN, "USD", null))
                 .isInstanceOf(CurrencyMismatchException.class);
-        // XAF has no decimal places; USD has two.
+        // Whole numbers only, in every currency.
         assertThatThrownBy(() -> payments.deposit(key(), xaf.getId(), new BigDecimal("100.5"), null))
                 .isInstanceOf(InvalidRequestException.class);
-        assertThatThrownBy(() -> payments.deposit(key(), usd.getId(), new BigDecimal("1.999"), null))
+        assertThatThrownBy(() -> payments.deposit(key(), usd.getId(), new BigDecimal("1.50"), null))
                 .isInstanceOf(InvalidRequestException.class);
     }
 

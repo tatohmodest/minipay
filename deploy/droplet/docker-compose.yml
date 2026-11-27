@@ -30,6 +30,13 @@ services:
       MINIPAY_ADMIN_PASSWORD: ${MINIPAY_ADMIN_PASSWORD:?set MINIPAY_ADMIN_PASSWORD in .env}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-MiniPay <minipay@loopingbinary.com>}
+      # Real mobile money (MTN / Orange) through PayUnit. PAYUNIT_ENABLED=true turns off the simulated top-ups.
+      PAYUNIT_ENABLED: ${PAYUNIT_ENABLED:-false}
+      PAYUNIT_API_KEY: ${PAYUNIT_API_KEY:-}
+      PAYUNIT_API_USER: ${PAYUNIT_API_USER:-}
+      PAYUNIT_API_PASSWORD: ${PAYUNIT_API_PASSWORD:-}
+      PAYUNIT_MODE: ${PAYUNIT_MODE:-live}
+      MINIPAY_PUBLIC_URL: ${MINIPAY_PUBLIC_URL:-https://minipay.loopingbinary.com}
       # Small droplet friendly: cap the JVM (the container limit below is the hard ceiling).
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC"
     ports:

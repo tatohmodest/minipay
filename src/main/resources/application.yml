@@ -52,6 +52,17 @@ minipay:
       XAF: { withdrawal-min: 1000, withdrawal-max: 500000 }
       USD: { withdrawal-min: 2, withdrawal-max: 1000 }
       EUR: { withdrawal-min: 2, withdrawal-max: 1000 }
+  # Real mobile money (MTN / Orange) through PayUnit. Off = simulated top-ups and cash-outs (dev and tests).
+  # On = the simulated paths are disabled and every deposit / withdrawal is real money.
+  payunit:
+    enabled: ${PAYUNIT_ENABLED:false}
+    base-url: ${PAYUNIT_BASE_URL:https://gateway.payunit.net}
+    api-key: ${PAYUNIT_API_KEY:}
+    api-user: ${PAYUNIT_API_USER:}
+    api-password: ${PAYUNIT_API_PASSWORD:}
+    mode: ${PAYUNIT_MODE:live}
+    # Public https address of the site: PayUnit's callback goes to <public-url>/api/payunit/notify
+    public-url: ${MINIPAY_PUBLIC_URL:http://localhost:3000}
   # Email (one-time codes). With no RESEND_API_KEY, emails are printed to the log instead of sent.
   mail:
     resend-api-key: ${RESEND_API_KEY:}

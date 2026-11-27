@@ -1,22 +1,27 @@
 "use client";
 
-import { useState } from "react";
-import { amountError, api, errorMessage, feeFor, money, newKey, type Channel, type Me, type Receipt } from "@/lib/api";
+import { useRef, useState } from "react";
+import {
+  amountError, api, errorMessage, feeFor, money, networkOf, newKey, type Channel, type Me, type MomoPayment, type Receipt,
+} from "@/lib/api";
 import { useFees } from "@/lib/useFees";
 import { AmountInput, ChannelPicker, ErrorBox, PinInput, Sheet, Success, channelLabel } from "./ui";
+import { MomoProgress } from "./MomoProgress";
 
 export function WithdrawSheet({ me, onClose, onDone }: { me: Me; onClose: () => void; onDone: () => void }) {
   const { currency, balance } = me.wallet;
-  const { payoutPercent, limits } = useFees();
+  const { payoutPercent, limits, mobileMoney } = useFees();
   const max = limits[currency]?.withdrawalMax ?? null;
   const min = limits[currency]?.withdrawalMin ?? null;
   const [step, setStep] = useState<"details" | "pin">("details");
-  const [channel, setChannel] = useState<Channel>("MTN_MOMO");
+  const [channel, setChannel] = useState<Channel>(networkOf(me.phone) ?? "MTN_MOMO");
   const [account, setAccount] = useState(me.phone);
   const [amount, setAmount] = useState("");
   const [pin, setPin] = useState("");
-  const [key] = useState(newKey);
+  const [key, setKey] = useState(newKey);
+  const [momo, setMomo] = useState<MomoPayment | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
 
@@ -26,8 +31,7 @@ export function WithdrawSheet({ me, onClose, onDone }: { me: Me; onClose: () => 
 
   /** The most you can withdraw so that amount + fee still fits in the balance. */
   function maxWithdrawable(): number {
-    const digits = currency === "XAF" ? 0 : 2;
-    const f = Math.pow(10, digits);
+    const f = 1;   // whole units only
     let guess = Math.floor((balance / (1 + payoutPercent / 100)) * f) / f;
     if (max !== null) guess = Math.min(guess, max);
     while (guess > 0 && guess + feeFor(guess, payoutPercent, currency) > balance) guess = Math.round((guess - 1 / f) * f) / f;
@@ -40,7 +44,8 @@ export function WithdrawSheet({ me, onClose, onDone }: { me: Me; onClose: () => 
       ?? (min !== null && n < min ? `The minimum withdrawal is ${money(min, currency)}` : null)
       ?? (max !== null && n > max ? `The maximum per withdrawal is ${money(max, currency)}` : null)
       ?? (total > balance ? `Amount + ${payoutPercent}% fee (${money(total, currency)}) is more than your balance` : null)
-      ?? (account.trim() ? null : "Enter where to send the money");
+      ?? (account.trim() ? null : "Enter where to send the money")
+      ?? (mobileMoney && !networkOf(account) ? "Enter a valid MTN or Orange number, like 650 31 88 56" : null);
     if (err) return setError(err);
     setError(null);
     setStep("pin");
@@ -49,17 +54,35 @@ export function WithdrawSheet({ me, onClose, onDone }: { me: Me; onClose: () => 
   async function confirm(e: React.FormEvent) {
     e.preventDefault();
     if (pin.length !== 4) return setError("Enter your 4-digit PIN");
+    // A ref changes at once, unlike state: a 2nd or 3rd fast tap stops here before any request is sent.
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
-      setReceipt(await api.withdraw(key, amount, channel, account, pin));
-      onDone();
+      if (mobileMoney) {
+        setMomo(await api.momoPayout(key, amount, channel, account, "", "", pin));
+        onDone();
+      } else {
+        setReceipt(await api.withdraw(key, amount, channel, account, pin));
+        onDone();
+      }
     } catch (e) {
       setError(errorMessage(e));
       setPin("");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
+  }
+
+  if (momo) {
+    return (
+      <Sheet title={momo.status === "SUCCESS" ? "Withdrawal sent" : "Withdraw"} onClose={onClose}>
+        <MomoProgress initial={momo} onSettled={onDone} onClose={onClose}
+                      onRetry={() => { setMomo(null); setPin(""); setStep("details"); setKey(newKey()); }} />
+      </Sheet>
+    );
   }
 
   if (receipt) {
@@ -97,11 +120,12 @@ export function WithdrawSheet({ me, onClose, onDone }: { me: Me; onClose: () => 
   return (
     <Sheet title="Withdraw" onClose={onClose}>
       <form className="form" onSubmit={next}>
-        <ChannelPicker options={["MTN_MOMO", "ORANGE_MONEY", "BANK"]} value={channel} onChange={setChannel} />
+        <ChannelPicker options={mobileMoney ? ["MTN_MOMO", "ORANGE_MONEY"] : ["MTN_MOMO", "ORANGE_MONEY", "BANK"]}
+                       value={channel} onChange={setChannel} />
         <label className="field">
           <span>{channel === "BANK" ? "Account number" : "Mobile money number"}</span>
           <input className="input" inputMode={channel === "BANK" ? "text" : "tel"} value={account}
-                 onChange={(e) => setAccount(e.target.value)} />
+                 onChange={(e) => { setAccount(e.target.value); const net = networkOf(e.target.value); if (net) setChannel(net); }} />
         </label>
         <AmountInput value={amount} onChange={setAmount} currency={currency} />
         <div className="hint">

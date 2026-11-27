@@ -41,9 +41,10 @@ public class FeePolicy {
      * stored at 2 decimals. 2% of 10,000 XAF = 200; 2% of 1,234 XAF = 24.68 -> 25.
      */
     static BigDecimal percentOf(BigDecimal amount, BigDecimal percent, String currency) {
-        int digits = Currency.getInstance(currency).getDefaultFractionDigits();
+        Currency.getInstance(currency);
+        // Whole units, like every amount in MiniPay: 2% of 1,234 = 24.68 -> 25.
         return amount.multiply(percent)
-                .divide(HUNDRED, digits, RoundingMode.HALF_UP)
+                .divide(HUNDRED, Money.ALLOWED_DECIMALS, RoundingMode.HALF_UP)
                 .setScale(Money.STORAGE_SCALE, RoundingMode.UNNECESSARY);
     }
 }
