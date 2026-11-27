@@ -1,0 +1,47 @@
+# CI/CD for the droplet: on every push to main -> run all tests -> SSH into the droplet -> ./deploy.sh
+# (which pulls the code, rebuilds the images and restarts the containers with zero manual steps).
+#
+# One-time setup:
+#  1. On your Mac:  ssh-keygen -t ed25519 -f ~/.ssh/minipay_deploy -N ""      (a key just for deploys)
+#  2. On the droplet: add the PUBLIC key (~/.ssh/minipay_deploy.pub) to ~/.ssh/authorized_keys of the deploy user
+#  3. GitHub repo -> Settings -> Secrets and variables -> Actions -> New secret:
+#       DROPLET_HOST     the droplet's IP
+#       DROPLET_USER     the SSH user (e.g. root, or a deploy user in the docker group)
+#       DROPLET_SSH_KEY  the PRIVATE key (contents of ~/.ssh/minipay_deploy)
+#  4. The repo must be cloned on the droplet at /opt/minipay (see deploy/droplet/README.md).
+name: deploy-droplet
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-droplet          # never run two deploys at the same time
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw -B test
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci && npx tsc --noEmit
+        working-directory: frontend
+
+  deploy:
+    needs: test                  # a failing test stops the deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          command_timeout: 30m
+          script: cd /opt/minipay/deploy/droplet && ./deploy.sh

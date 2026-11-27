@@ -1,0 +1,10 @@
+# ConfigMap = non-secret settings, injected into pods as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: minipay-config
+  namespace: minipay
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  DB_POOL_SIZE: "10"
+  EMAIL_FROM: "MiniPay <noreply@loopingbinary.com>"

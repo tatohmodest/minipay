@@ -1,0 +1,29 @@
+# HorizontalPodAutoscaler: more backend pods when CPU is busy (2 to 6), fewer when quiet.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  namespace: minipay
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# PodDisruptionBudget: during node maintenance/upgrades, never take down more than one backend pod at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+  namespace: minipay
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: backend }

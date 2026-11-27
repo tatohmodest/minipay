@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: minipay
+  datasource:
+    # In-memory H2. LOCK_TIMEOUT makes concurrent transfers wait for a row lock instead of failing fast.
+    url: jdbc:h2:mem:minipay;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate      # Flyway owns the schema; Hibernate only checks the entities match it
+    open-in-view: false       # no lazy-loading from controllers; DB work stays inside services
+  flyway:
+    enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s   # on SIGTERM (Kubernetes rollout), finish in-flight requests first
+
+server:
+  shutdown: graceful
+  # Behind the Kubernetes ingress: trust X-Forwarded-* so the app knows the real scheme/host.
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true      # /actuator/health/liveness and /actuator/health/readiness
+      show-details: never
+
+minipay:
+  # A settlement (system) account is created for each of these at startup.
+  currencies: XAF,USD,EUR
+  # Largest single deposit / withdrawal / transfer, in the wallet's currency units.
+  max-transaction-amount: 5000000
+  session:
+    # HMAC key that signs session tokens. MUST be overridden in production (env var MINIPAY_SESSION_SECRET).
+    secret: ${MINIPAY_SESSION_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    ttl: 2h
+    # true in production (HTTPS only). false so the cookie works on http://localhost.
+    secure-cookie: ${MINIPAY_SECURE_COOKIE:false}
+  # Pricing: % charged on collection (top-up / deposit) and payout (withdrawal). Transfers are free.
+  fees:
+    collection-percent: 2
+    payout-percent: 2
+  # Per-currency withdrawal limits (min and max per withdrawal). Deposits: any amount up to max-transaction-amount.
+  limits:
+    per-currency:
+      XAF: { withdrawal-min: 1000, withdrawal-max: 500000 }
+      USD: { withdrawal-min: 2, withdrawal-max: 1000 }
+      EUR: { withdrawal-min: 2, withdrawal-max: 1000 }
+  # Email (one-time codes). With no RESEND_API_KEY, emails are printed to the log instead of sent.
+  mail:
+    resend-api-key: ${RESEND_API_KEY:}
+    from: ${EMAIL_FROM:MiniPay <onboarding@resend.dev>}
+  # The first admin, created at startup if it doesn't exist. Dev defaults below; set real values in production.
+  admin:
+    email: ${MINIPAY_ADMIN_EMAIL:admin@example.test}
+    password: ${MINIPAY_ADMIN_PASSWORD:admin-password-dev}

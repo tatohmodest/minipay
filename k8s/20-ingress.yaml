@@ -1,0 +1,33 @@
+# Ingress = the front door from the internet. ONE public load balancer (created by ingress-nginx),
+# HTTPS certificate from Let's Encrypt (cert-manager), then routing by path:
+#   https://minipay.loopingbinary.com/api/...  -> backend:8080
+#   https://minipay.loopingbinary.com/...      -> frontend:3000
+# Same domain for both = the session cookie just works, no CORS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: minipay
+  namespace: minipay
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    # Basic abuse protection at the edge: max 20 requests/second per client IP.
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [minipay.loopingbinary.com]
+      secretName: minipay-tls          # cert-manager creates and renews this certificate
+  rules:
+    - host: minipay.loopingbinary.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: backend, port: { number: 8080 } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: frontend, port: { number: 3000 } }

@@ -1,0 +1,55 @@
+# CI/CD: on every push to main -> run the tests -> build both images -> push them to DigitalOcean's
+# registry -> roll them out to the Kubernetes cluster. A failing test stops the deploy.
+#
+# One-time setup in GitHub -> Settings -> Secrets and variables -> Actions:
+#   DIGITALOCEAN_ACCESS_TOKEN   a DO API token (read+write)
+# and variables:
+#   DO_REGISTRY                 your registry name (registry.digitalocean.com/<this>)
+#   DO_CLUSTER                  your Kubernetes cluster name
+name: deploy-kubernetes
+
+# Manual only (Actions tab -> Run workflow): the live site runs on the droplet (deploy-droplet.yml).
+# Kept for the Kubernetes path (manifests in k8s/).
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw -B test                       # includes the security attack tests and the Postgres test
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci && npx tsc --noEmit
+        working-directory: frontend
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: registry.digitalocean.com/${{ vars.DO_REGISTRY }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: digitalocean/action-doctl@v2
+        with: { token: "${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}" }
+      - name: Log in to the container registry
+        run: doctl registry login --expiry-seconds 1200
+      - name: Build and push images (tagged with the commit SHA, so every deploy is traceable)
+        run: |
+          docker build -t $REGISTRY/minipay-backend:$TAG .
+          docker build -t $REGISTRY/minipay-frontend:$TAG --build-arg NEXT_PUBLIC_SANDBOX=true frontend
+          docker push $REGISTRY/minipay-backend:$TAG
+          docker push $REGISTRY/minipay-frontend:$TAG
+      - name: Get cluster credentials
+        run: doctl kubernetes cluster kubeconfig save --expiry-seconds 600 ${{ vars.DO_CLUSTER }}
+      - name: Deploy
+        working-directory: k8s
+        run: |
+          sed -i "s#registry.digitalocean.com/YOUR_REGISTRY#$REGISTRY#g" kustomization.yaml 10-backend.yaml 11-frontend.yaml
+          kubectl kustomize . | sed "s#:latest#:$TAG#g" | kubectl apply -f -
+          kubectl -n minipay rollout status deployment/backend --timeout=5m
+          kubectl -n minipay rollout status deployment/frontend --timeout=5m

@@ -1,0 +1,60 @@
+# Deployment = "keep N copies (pods) of this container running". If one crashes, Kubernetes replaces it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: minipay
+  labels: { app: backend }
+spec:
+  replicas: 2                      # two pods: one can die (or be updated) while the other serves traffic
+  selector:
+    matchLabels: { app: backend }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }   # zero-downtime deploys: add new pod, then remove old
+  template:
+    metadata:
+      labels: { app: backend }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: backend
+          image: registry.digitalocean.com/YOUR_REGISTRY/minipay-backend:latest   # kustomization.yaml sets the tag
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: minipay-config }
+            - secretRef: { name: minipay-secrets }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }   # what the scheduler reserves
+            limits: { memory: 768Mi }                # killed (OOM) above this; Java uses 75% of it as heap
+          # Startup can take ~40s (Flyway + Hibernate). Until it passes, the other probes don't run.
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 30
+          # Liveness: "is the process stuck?" -> if it fails, Kubernetes RESTARTS the pod.
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 10
+          # Readiness: "can it take traffic right now (DB reachable)?" -> if not, it's removed from the Service.
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+# Service = a stable internal address ("backend:8080") that load-balances across the backend pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: minipay
+spec:
+  selector: { app: backend }
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,10 @@
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
+deploy/droplet/.env
+deploy/droplet/backups/
+node_modules/
+.next/

@@ -1,0 +1,58 @@
+# MiniPay on a DigitalOcean Droplet that already runs other apps behind Nginx.
+#
+#   Internet --HTTPS--> Nginx (already on the droplet)
+#                         |-- /api/*  -> 127.0.0.1:8090  (backend container)
+#                         '-- /*      -> 127.0.0.1:3090  (frontend container)
+#   backend --SSL--> Supabase PostgreSQL (session pooler, IPv4), tables in the "minipay" schema
+#
+# Ports are bound to 127.0.0.1 ONLY: nothing here is reachable from the internet except through Nginx.
+# 8090/3090 avoid the usual 3000/8080 your other apps may use (if taken, change them here AND in nginx).
+#
+# Usage (on the droplet, in this folder):  ./deploy.sh
+name: minipay
+
+services:
+  backend:
+    build:
+      context: ../..                           # repo root (Dockerfile there)
+    image: minipay-backend:latest
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: ${DB_URL:?set DB_URL in .env}
+      DB_USERNAME: ${DB_USERNAME:?set DB_USERNAME in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      DB_SCHEMA: ${DB_SCHEMA:-minipay}
+      DB_POOL_SIZE: "5"
+      MINIPAY_SESSION_SECRET: ${MINIPAY_SESSION_SECRET:?set MINIPAY_SESSION_SECRET in .env}
+      MINIPAY_SECURE_COOKIE: "true"            # HTTPS via Nginx + Certbot
+      MINIPAY_ADMIN_EMAIL: ${MINIPAY_ADMIN_EMAIL:?set MINIPAY_ADMIN_EMAIL in .env}
+      MINIPAY_ADMIN_PASSWORD: ${MINIPAY_ADMIN_PASSWORD:?set MINIPAY_ADMIN_PASSWORD in .env}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-MiniPay <minipay@loopingbinary.com>}
+      # Small droplet friendly: cap the JVM (the container limit below is the hard ceiling).
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC"
+    ports:
+      - "127.0.0.1:8090:8080"
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        BACKEND_URL: http://backend:8080         # unused in production (Nginx routes /api), kept for completeness
+        NEXT_PUBLIC_SANDBOX: ${NEXT_PUBLIC_SANDBOX:-true}
+    image: minipay-frontend:latest
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3090:3000"
+    mem_limit: 256m

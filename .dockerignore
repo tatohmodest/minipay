@@ -1,0 +1,9 @@
+target/
+frontend/
+k8s/
+.git/
+.github/
+.idea/
+*.md
+.env*
+deploy/

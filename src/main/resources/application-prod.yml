@@ -1,0 +1,34 @@
+# Production profile: activate with SPRING_PROFILES_ACTIVE=prod (the Kubernetes manifests do this).
+# Every secret comes from an environment variable (a Kubernetes Secret), never from this file.
+spring:
+  datasource:
+    url: ${DB_URL}                 # e.g. jdbc:postgresql://host:25060/minipay?sslmode=require
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      # Postgres waits forever for a row lock by default; fail after 10s instead (the API returns 409).
+      connection-init-sql: SET lock_timeout = '10s'
+  # All MiniPay tables live in their own schema (default "minipay"), not "public". On Supabase this matters:
+  # Supabase auto-publishes tables in "public" through its REST API; a separate schema is not exposed.
+  flyway:
+    schemas: ${DB_SCHEMA:minipay}
+    default-schema: ${DB_SCHEMA:minipay}
+  jpa:
+    properties:
+      hibernate:
+        default_schema: ${DB_SCHEMA:minipay}
+
+minipay:
+  session:
+    secret: ${MINIPAY_SESSION_SECRET}   # no default in production: the app refuses to start without it
+    secure-cookie: ${MINIPAY_SECURE_COOKIE:true}   # cookie only over HTTPS (docker-compose on http://localhost sets false)
+  admin:
+    email: ${MINIPAY_ADMIN_EMAIL:}
+    password: ${MINIPAY_ADMIN_PASSWORD:}
+
+springdoc:
+  api-docs:
+    enabled: false                      # don't publish the API map on the public internet
+  swagger-ui:
+    enabled: false
